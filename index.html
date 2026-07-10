@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ground Conductor Up-Sizing Calculator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #37352f;
+      background-color: #fbfbfa;
+    }
+    .notion-card {
+      background: #ffffff;
+      border: 1px solid #e9e9e6;
+      border-radius: 8px;
+    }
+    select {
+      border: 1px solid #e1e1e0;
+      border-radius: 4px;
+      padding: 6px 10px;
+      background-color: #fafafa;
+      color: #37352f;
+      transition: all 0.2s;
+    }
+    select:focus {
+      outline: none;
+      border-color: #2eaadc;
+      background-color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(46, 170, 220, 0.2);
+    }
+  </style>
+</head>
+<body class="p-4 sm:p-6 max-w-xl mx-auto">
+
+  <div class="notion-card p-5 sm:p-6 space-y-5">
+    
+    <div class="border-b border-gray-100 pb-3">
+      <h1 class="text-xl font-bold tracking-tight text-gray-900 flex items-center gap-2">
+        <span>⚡</span> Ground Conductor Up-Sizing
+      </h1>
+      <p class="text-xs text-gray-400 mt-1">Proportional sizing adjustments per NEC 250.122(B) criteria.</p>
+    </div>
+
+    <div class="space-y-4">
+      <div>
+        <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+          Original Phase Conductor Size
+        </label>
+        <select id="origCond" class="w-full text-sm"></select>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+          Original Equipment Grounding Size
+        </label>
+        <select id="origGround" class="w-full text-sm"></select>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+          New Up-Sized Phase Conductor Size
+        </label>
+        <select id="newCond" class="w-full text-sm"></select>
+      </div>
+    </div>
+
+    <div class="bg-gray-50 rounded-xl border border-gray-200 p-4 space-y-3.5">
+      
+      <div class="flex justify-between items-center bg-white p-3 rounded-lg border border-gray-100 shadow-sm">
+        <span class="text-xs font-medium text-gray-500 uppercase tracking-wider">Calculated Min Ground Area:</span>
+        <span id="minGroundArea" class="text-sm font-mono font-bold text-gray-700">0 Cmil</span>
+      </div>
+
+      <div class="flex justify-between items-center bg-blue-50/60 p-4 rounded-lg border border-blue-100 shadow-sm">
+        <span class="text-xs font-bold text-blue-900 uppercase tracking-wider">Required New Ground Size:</span>
+        <span id="newGroundSize" class="text-lg font-bold text-blue-700 bg-blue-100/80 px-3 py-1 rounded border border-blue-200">
+          --
+        </span>
+      </div>
+
+    </div>
+
+    <div class="text-[10px] text-gray-400 text-center leading-relaxed">
+      Calculated using standard cross-sectional area ratios matching standard wire properties.
+    </div>
+
+  </div>
+
+  <script>
+    // 1. Full Table 8 Standard Cmil Properties Map
+    const table8Cmil = [
+      { size: '14', cmil: 4110 }, { size: '12', cmil: 6530 }, { size: '10', cmil: 10380 },
+      { size: '8', cmil: 16510 },  { size: '6', cmil: 26240 },  { size: '4', cmil: 41740 },
+      { size: '3', cmil: 52620 },  { size: '2', cmil: 66360 },  { size: '1', cmil: 83690 },
+      { size: '1/0', cmil: 105600 }, { size: '2/0', cmil: 133100 }, { size: '3/0', cmil: 167800 },
+      { size: '4/0', cmil: 211600 }, { size: '250', cmil: 250000 }, { size: '300', cmil: 300000 },
+      { size: '350', cmil: 350000 }, { size: '400', cmil: 400000 }, { size: '500', cmil: 500000 },
+      { size: '600', cmil: 600000 }, { size: '700', cmil: 700000 }, { size: '750', cmil: 750000 },
+      { size: '800', cmil: 800000 }, { size: '900', cmil: 900000 }, { size: '1000', cmil: 1000000 },
+      { size: '1250', cmil: 1250000 }, { size: '1500', cmil: 1500000 }, { size: '1750', cmil: 1750000 },
+      { size: '2000', cmil: 2000000 }
+    ];
+
+    // 2. DOM Builder Elements
+    document.addEventListener("DOMContentLoaded", () => {
+      const origCondSelect = document.getElementById('origCond');
+      const origGroundSelect = document.getElementById('origGround');
+      const newCondSelect = document.getElementById('newCond');
+
+      // Add default blank placeholder options
+      origCondSelect.add(new Option("-- Select Size --", ""));
+      origGroundSelect.add(new Option("-- Select Size --", ""));
+      newCondSelect.add(new Option("-- Select Size --", ""));
+
+      // Populate choices across all selectors
+      table8Cmil.forEach(item => {
+        origCondSelect.add(new Option(item.size, item.size));
+        origGroundSelect.add(new Option(item.size, item.size));
+        newCondSelect.add(new Option(item.size, item.size));
+      });
+
+      // Event Triggers
+      [origCondSelect, origGroundSelect, newCondSelect].forEach(select => {
+        select.addEventListener('change', calculateGroundUpsizing);
+      });
+
+      // Run calculation to set baseline empty state
+      calculateGroundUpsizing();
+    });
+
+    // 3. Mathematical Execution Rules Engine
+    function calculateGroundUpsizing() {
+      const origCond = document.getElementById('origCond').value;
+      const origGround = document.getElementById('origGround').value;
+      const newCond = document.getElementById('newCond').value;
+
+      const origCondCmil = table8Cmil.find(x => x.size === origCond)?.cmil || 0;
+      const origGroundCmil = table8Cmil.find(x => x.size === origGround)?.cmil || 0;
+      const newCondCmil = table8Cmil.find(x => x.size === newCond)?.cmil || 0;
+
+      // Handle blank/incomplete selections gracefully
+      if (origCondCmil === 0 || origGroundCmil === 0 || newCondCmil === 0) {
+        document.getElementById('minGroundArea').textContent = '0 Cmil';
+        document.getElementById('newGroundSize').textContent = '--';
+        return;
+      }
+
+      // Rule Proportional Formula Definition
+      const minNewGroundCmil = origGroundCmil * (newCondCmil / origCondCmil);
+      
+      // Update Target Area Value Element
+      document.getElementById('minGroundArea').textContent = Math.round(minNewGroundCmil).toLocaleString() + ' Cmil';
+
+      // Scan up to identify closest safe standard sizing benchmark
+      const matchedSize = table8Cmil.find(x => x.cmil >= minNewGroundCmil);
+      if (matchedSize) {
+        document.getElementById('newGroundSize').textContent = matchedSize.size;
+      } else {
+        document.getElementById('newGroundSize').textContent = 'Too Large (>2000)';
+      }
+    }
+  </script>
+</body>
+</html>
